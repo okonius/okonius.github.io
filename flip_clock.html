@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flip Clock</title>
+  <!-- Font Inter dla czystej, bezszeryfowej typografii -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    /* Zmienne CSS dla dynamicznej zmiany kolorów i rozmiaru */
+    :root {
+      --bg-color: #000000;
+      --card-color: #121212;
+      --card-border: rgba(255, 255, 255, 0.06);
+      --divider-color: rgba(0, 0, 0, 0.85);
+      --digit-color: #ffffff;
+      --colon-color: #cccccc;
+      --clock-scale: 1;
+      --card-radius: clamp(8px, 1.4vw, 18px);
+      --card-w: clamp(58px, 15.5vw, 220px);
+      --card-h: clamp(86px, 23vw, 315px);
+      --font-size: clamp(3.5rem, 15vw, 13.5rem);
+      --gap-digit: clamp(4px, 0.9vw, 14px);
+      --gap-group: clamp(10px, 2.2vw, 32px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-color);
+      color: var(--digit-color);
+      font-family: 'Inter', 'Roboto', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      user-select: none;
+      transition: background-color 0.3s ease;
+    }
+
+    /* Główny kontener zegara - idealnie wyśrodkowany */
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2vw;
+    }
+
+    .clock-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transform: scale(var(--clock-scale));
+      transition: transform 0.25s ease;
+    }
+
+    .clock {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--gap-group);
+      position: relative;
+    }
+
+    /* Mniejsze proporcje gdy włączone są sekundy, aby zegar zawsze mieścił się na ekranie */
+    .clock.with-seconds {
+      --card-w: clamp(40px, 11.2vw, 165px);
+      --card-h: clamp(60px, 16.5vw, 240px);
+      --font-size: clamp(2.4rem, 10.8vw, 10rem);
+      --gap-digit: clamp(3px, 0.6vw, 10px);
+      --gap-group: clamp(6px, 1.5vw, 22px);
+    }
+
+    .group {
+      display: flex;
+      align-items: center;
+      gap: var(--gap-digit);
+      position: relative;
+    }
+
+    /* Pojedyncza karta klapkowa (split-flap) */
+    .flip-card {
+      position: relative;
+      width: var(--card-w);
+      height: var(--card-h);
+      background-color: var(--card-color);
+      border-radius: var(--card-radius);
+      border: 1px solid var(--card-border);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      perspective: 1200px;
+      font-size: var(--font-size);
+      font-weight: 700;
+      line-height: 1;
+      color: var(--digit-color);
+      transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+    }
+
+    /* Pozioma linia podziału dokładnie przez środek karty */
+    .flip-card::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 2px;
+      background: var(--divider-color);
+      transform: translateY(-50%);
+      z-index: 20;
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
+      pointer-events: none;
+    }
+
+    /* Połówki statyczne i animowane */
+    .half {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: 50%;
+      overflow: hidden;
+      background-color: var(--card-color);
+      backface-visibility: hidden;
+      transition: background-color 0.3s ease;
+    }
+
+    .half span {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: var(--card-h);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+    }
+
+    .half.top {
+      top: 0;
+      border-top-left-radius: var(--card-radius);
+      border-top-right-radius: var(--card-radius);
+      transform-origin: 50% 100%;
+    }
+
+    .half.top span {
+      top: 0;
+    }
+
+    .half.bottom {
+      bottom: 0;
+      border-bottom-left-radius: var(--card-radius);
+      border-bottom-right-radius: var(--card-radius);
+      transform-origin: 50% 0%;
+    }
+
+    .half.bottom span {
+      bottom: 0;
+    }
+
+    /* Warstwy animacji 3D */
+    .half.flip-top {
+      z-index: 10;
+      transform: rotateX(0deg);
+    }
+
+    .half.flip-bottom {
+      z-index: 11;
+      transform: rotateX(90deg);
+    }
+
+    /* Klasa wyzwalająca animację klapkową */
+    .flip-card.animating .flip-top {
+      animation: flipDownTop 0.28s ease-in forwards;
+    }
+
+    .flip-card.animating .flip-bottom {
+      animation: flipDownBottom 0.28s ease-out 0.28s forwards;
+    }
+
+    @keyframes flipDownTop {
+      0% {
+        transform: rotateX(0deg);
+        filter: brightness(1);
+      }
+      100% {
+        transform: rotateX(-90deg);
+        filter: brightness(0.7);
+      }
+    }
+
+    @keyframes flipDownBottom {
+      0% {
+        transform: rotateX(90deg);
+        filter: brightness(0.7);
+      }
+      100% {
+        transform: rotateX(0deg);
+        filter: brightness(1);
+      }
+    }
+
+    /* Dwukropek z dwóch okrągłych kropek */
+    .colon {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(14px, 3vw, 42px);
+      transition: opacity 0.25s ease;
+    }
+
+    .clock.with-seconds .colon {
+      gap: clamp(10px, 2.2vw, 30px);
+    }
+
+    .colon .dot {
+      width: clamp(8px, 1.4vw, 20px);
+      height: clamp(8px, 1.4vw, 20px);
+      border-radius: 50%;
+      background-color: var(--colon-color);
+      transition: background-color 0.3s ease;
+    }
+
+    .clock.with-seconds .colon .dot {
+      width: clamp(6px, 1vw, 15px);
+      height: clamp(6px, 1vw, 15px);
+    }
+
+    .colon.blink-off {
+      opacity: 0.12;
+    }
+
+    /* Małe oznaczenie AM/PM dla trybu 12-godzinnego */
+    .ampm {
+      position: absolute;
+      bottom: clamp(8px, 1.4vw, 16px);
+      left: clamp(10px, 1.6vw, 20px);
+      font-size: clamp(0.7rem, 1.4vw, 1.25rem);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--digit-color);
+      opacity: 0.55;
+      z-index: 25;
+      display: none;
+    }
+
+    .ampm.visible {
+      display: block;
+    }
+
+    /* Data pod zegarem */
+    .date-display {
+      margin-top: clamp(18px, 3.2vw, 40px);
+      font-size: clamp(0.95rem, 2.1vw, 1.85rem);
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: var(--colon-color);
+      opacity: 0.78;
+      text-align: center;
+      display: none;
+    }
+
+    .date-display.visible {
+      display: block;
+    }
+
+    /* Niewidoczny przycisk ustawień w prawym górnym rogu */
+    .settings-hotspot {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 68px;
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      z-index: 50;
+      opacity: 0;
+      color: var(--digit-color);
+      transition: opacity 0.25s ease;
+    }
+
+    .settings-hotspot:hover,
+    .settings-hotspot:focus-visible {
+      opacity: 0.45;
+      outline: none;
+    }
+
+    .settings-hotspot svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    /* Nakładka i panel ustawień (glassmorphism) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .settings-panel {
+      width: 100%;
+      max-width: 440px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: rgba(20, 20, 22, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      padding: 24px;
+      color: #f3f4f6;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      transform: translateY(12px) scale(0.98);
+      transition: transform 0.25s ease;
+    }
+
+    .modal-backdrop.open .settings-panel {
+      transform: translateY(0) scale(1);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .panel-header h2 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .close-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e5e7eb;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 1.2rem;
+      transition: background 0.2s ease;
+    }
+
+    .close-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .section {
+      margin-bottom: 20px;
+    }
+
+    .section-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #9ca3af;
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+
+    /* Motywy kolorystyczne */
+    .themes-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .theme-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.04);
+      color: #f3f4f6;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .theme-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .theme-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      flex-shrink: 0;
+    }
+
+    /* Własne kolory */
+    .colors-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .color-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      font-size: 0.85rem;
+    }
+
+    .color-item input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .color-item input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    .color-item input[type="color"]::-webkit-color-swatch {
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 6px;
+    }
+
+    /* Przełączniki */
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 0.92rem;
+    }
+
+    .setting-row:last-child {
+      border-bottom: none;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: rgba(255, 255, 255, 0.16);
+      transition: 0.25s;
+      border-radius: 26px;
+    }
+
+    .slider::before {
+      position: absolute;
+      content: '';
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      bottom: 3px;
+      background-color: #ffffff;
+      transition: 0.25s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: #3b82f6;
+    }
+
+    input:checked + .slider::before {
+      transform: translateX(20px);
+    }
+
+    /* Suwak rozmiaru */
+    .range-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px 0;
+    }
+
+    .range-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+    }
+
+    .range-wrap input[type="range"] {
+      width: 100%;
+      accent-color: #3b82f6;
+      cursor: pointer;
+    }
+
+    /* Przyciski akcji */
+    .actions-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .action-btn {
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .action-btn.danger {
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.25);
+      background: rgba(248, 113, 113, 0.08);
+    }
+
+    .action-btn.danger:hover {
+      background: rgba(248, 113, 113, 0.18);
+    }
+
+    .shortcut-hint {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 0.76rem;
+      color: #9ca3af;
+    }
+
+    /* Ukrycie sekcji sekund gdy wyłączona */
+    .hidden {
+      display: none !important;
+    }
+
+    /* Dostosowanie paska przewijania w panelu */
+    .settings-panel::-webkit-scrollbar {
+      width: 6px;
+    }
+    .settings-panel::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Niewidoczny przycisk ustawień w prawym górnym rogu -->
+  <button id="settingsHotspot" class="settings-hotspot" aria-label="Ustawienia" title="Ustawienia">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+  </button>
+
+  <!-- Główny widok: tylko zegar -->
+  <main class="stage" id="stage">
+    <div class="clock-wrapper">
+      <div class="clock" id="clock">
+        <!-- Godziny -->
+        <div class="group">
+          <div class="flip-card" id="h1">
+            <span class="ampm" id="ampmIndicator">AM</span>
+          </div>
+          <div class="flip-card" id="h2"></div>
+        </div>
+
+        <!-- Dwukropek godziny:minuty -->
+        <div class="colon" id="colon1">
+          <div class="dot"></div>
+          <div class="dot"></div>
+        </div>
+
+        <!-- Minuty -->
+        <div class="group">
+          <div class="flip-card" id="m1"></div>
+          <div class="flip-card" id="m2"></div>
+        </div>
+
+        <!-- Dwukropek minuty:sekundy -->
+        <div class="colon hidden" id="colon2">
+          <div class="dot"></div>
+          <div class="dot"></div>
+        </div>
+
+        <!-- Sekundy -->
+        <div class="group hidden" id="secondsGroup">
+          <div class="flip-card" id="s1"></div>
+          <div class="flip-card" id="s2"></div>
+        </div>
+      </div>
+
+      <!-- Data po polsku -->
+      <div class="date-display" id="dateDisplay"></div>
+    </div>
+  </main>
+
+  <!-- Ukryty modal ustawień -->
+  <div class="modal-backdrop" id="modalBackdrop" aria-hidden="true">
+    <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="panel-header">
+        <h2 id="settingsTitle">Ustawienia zegara</h2>
+        <button class="close-btn" id="closeModalBtn" aria-label="Zamknij">&times;</button>
+      </div>
+
+      <!-- 1. Gotowe motywy kolorystyczne -->
+      <div class="section">
+        <div class="section-title">Motywy kolorystyczne</div>
+        <div class="themes-grid">
+          <button class="theme-btn" data-theme="classic">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #000000 50%, #121212 50%);"></span>
+            Klasyczny Czarny
+          </button>
+          <button class="theme-btn" data-theme="amber">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #000000 50%, #ff9d00 50%);"></span>
+            Bursztynowy OLED
+          </button>
+          <button class="theme-btn" data-theme="retro">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #040d06 50%, #22c55e 50%);"></span>
+            Retro Zielony
+          </button>
+          <button class="theme-btn" data-theme="light">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #e5e7eb 50%, #ffffff 50%);"></span>
+            Jasny Minimal
+          </button>
+          <button class="theme-btn" data-theme="navy">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #071120 50%, #112240 50%);"></span>
+            Granatowy
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Własne kolory -->
+      <div class="section">
+        <div class="section-title">Własne kolory</div>
+        <div class="colors-grid">
+          <label class="color-item">
+            <span>Tło</span>
+            <input type="color" id="bgColorPicker">
+          </label>
+          <label class="color-item">
+            <span>Karty</span>
+            <input type="color" id="cardColorPicker">
+          </label>
+          <label class="color-item">
+            <span>Cyfry</span>
+            <input type="color" id="digitColorPicker">
+          </label>
+          <label class="color-item">
+            <span>Dwukropek</span>
+            <input type="color" id="colonColorPicker">
+          </label>
+        </div>
+      </div>
+
+      <!-- 3-7. Przełączniki opcji -->
+      <div class="section">
+        <div class="section-title">Wygląd i zachowanie</div>
+
+        <div class="setting-row">
+          <span>Pokaż sekundy</span>
+          <label class="switch">
+            <input type="checkbox" id="showSecondsToggle">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <span>Pokaż datę</span>
+          <label class="switch">
+            <input type="checkbox" id="showDateToggle">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <span>Format 24-godzinny</span>
+          <label class="switch">
+            <input type="checkbox" id="format24Toggle">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <span>Migający dwukropek</span>
+          <label class="switch">
+            <input type="checkbox" id="blinkColonToggle">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <span>Animacja klapkowa</span>
+          <label class="switch">
+            <input type="checkbox" id="flipAnimToggle">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <!-- 8. Suwak rozmiaru -->
+        <div class="range-wrap">
+          <div class="range-header">
+            <span>Rozmiar zegara</span>
+            <span id="scaleValueLabel">100%</span>
+          </div>
+          <input type="range" id="scaleSlider" min="60" max="130" step="5">
+        </div>
+      </div>
+
+      <!-- 9-10. Akcje -->
+      <div class="actions-row">
+        <button class="action-btn" id="fullscreenBtn">Pełny ekran</button>
+        <button class="action-btn danger" id="resetBtn">Domyślne</button>
+      </div>
+
+      <div class="shortcut-hint">
+        Skróty: S, M, Spacja lub dwuklik otwiera menu - Esc zamyka
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Klucz do zapisu ustawień w localStorage
+      const STORAGE_KEY = 'minimal_flip_clock_settings_v1';
+
+      // Domyślne ustawienia dokładnie odwzorowujące załączone zdjęcie
+      const DEFAULT_SETTINGS = {
+        bgColor: '#000000',
+        cardColor: '#121212',
+        digitColor: '#ffffff',
+        colonColor: '#cccccc',
+        showSeconds: false,
+        showDate: false,
+        format24: true,
+        blinkColon: false,
+        flipAnimation: true,
+        scale: 100
+      };
+
+      // Predefiniowane motywy kolorystyczne
+      const THEMES = {
+        classic: {
+          bgColor: '#000000',
+          cardColor: '#121212',
+          digitColor: '#ffffff',
+          colonColor: '#cccccc'
+        },
+        amber: {
+          bgColor: '#000000',
+          cardColor: '#14110b',
+          digitColor: '#ffaa00',
+          colonColor: '#cc8800'
+        },
+        retro: {
+          bgColor: '#030804',
+          cardColor: '#0b1910',
+          digitColor: '#34d399',
+          colonColor: '#10b981'
+        },
+        light: {
+          bgColor: '#e5e7eb',
+          cardColor: '#ffffff',
+          digitColor: '#111827',
+          colonColor: '#4b5563'
+        },
+        navy: {
+          bgColor: '#050b18',
+          cardColor: '#0f1c33',
+          digitColor: '#e2e8f0',
+          colonColor: '#64748b'
+        }
+      };
+
+      // Aktualny stan ustawień
+      let settings = loadSettings();
+
+      // Referencje do elementów DOM
+      const root = document.documentElement;
+      const clockEl = document.getElementById('clock');
+      const colon1 = document.getElementById('colon1');
+      const colon2 = document.getElementById('colon2');
+      const secondsGroup = document.getElementById('secondsGroup');
+      const ampmIndicator = document.getElementById('ampmIndicator');
+      const dateDisplay = document.getElementById('dateDisplay');
+
+      const modalBackdrop = document.getElementById('modalBackdrop');
+      const settingsHotspot = document.getElementById('settingsHotspot');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+
+      const bgColorPicker = document.getElementById('bgColorPicker');
+      const cardColorPicker = document.getElementById('cardColorPicker');
+      const digitColorPicker = document.getElementById('digitColorPicker');
+      const colonColorPicker = document.getElementById('colonColorPicker');
+
+      const showSecondsToggle = document.getElementById('showSecondsToggle');
+      const showDateToggle = document.getElementById('showDateToggle');
+      const format24Toggle = document.getElementById('format24Toggle');
+      const blinkColonToggle = document.getElementById('blinkColonToggle');
+      const flipAnimToggle = document.getElementById('flipAnimToggle');
+      const scaleSlider = document.getElementById('scaleSlider');
+      const scaleValueLabel = document.getElementById('scaleValueLabel');
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const resetBtn = document.getElementById('resetBtn');
+
+      // Inicjalizacja kart klapkowych
+      const cards = {
+        h1: createFlipCard(document.getElementById('h1')),
+        h2: createFlipCard(document.getElementById('h2')),
+        m1: createFlipCard(document.getElementById('m1')),
+        m2: createFlipCard(document.getElementById('m2')),
+        s1: createFlipCard(document.getElementById('s1')),
+        s2: createFlipCard(document.getElementById('s2'))
+      };
+
+      // Funkcja tworząca strukturę pojedynczej karty klapkowej
+      function createFlipCard(container) {
+        const staticTop = document.createElement('div');
+        staticTop.className = 'half top';
+        staticTop.innerHTML = '<span>0</span>';
+
+        const staticBottom = document.createElement('div');
+        staticBottom.className = 'half bottom';
+        staticBottom.innerHTML = '<span>0</span>';
+
+        const flipTop = document.createElement('div');
+        flipTop.className = 'half top flip-top';
+        flipTop.innerHTML = '<span>0</span>';
+
+        const flipBottom = document.createElement('div');
+        flipBottom.className = 'half bottom flip-bottom';
+        flipBottom.innerHTML = '<span>0</span>';
+
+        container.appendChild(staticTop);
+        container.appendChild(staticBottom);
+        container.appendChild(flipTop);
+        container.appendChild(flipBottom);
+
+        return {
+          el: container,
+          value: null,
+          staticTopSpan: staticTop.querySelector('span'),
+          staticBottomSpan: staticBottom.querySelector('span'),
+          flipTopSpan: flipTop.querySelector('span'),
+          flipBottomSpan: flipBottom.querySelector('span'),
+          timer: null
+        };
+      }
+
+      // Aktualizacja pojedynczej cyfry z opcjonalną animacją 3D flip
+      function setCardDigit(card, nextDigit) {
+        if (card.value === nextDigit) return;
+
+        // Pierwsze ustawienie bez animacji
+        if (card.value === null || !settings.flipAnimation) {
+          card.value = nextDigit;
+          card.el.classList.remove('animating');
+          card.staticTopSpan.textContent = nextDigit;
+          card.staticBottomSpan.textContent = nextDigit;
+          card.flipTopSpan.textContent = nextDigit;
+          card.flipBottomSpan.textContent = nextDigit;
+          return;
+        }
+
+        const prevDigit = card.value;
+        card.value = nextDigit;
+
+        if (card.timer) {
+          clearTimeout(card.timer);
+        }
+
+        // Ustawienie wartości dla klatki początkowej i końcowej
+        card.staticTopSpan.textContent = nextDigit;
+        card.staticBottomSpan.textContent = prevDigit;
+        card.flipTopSpan.textContent = prevDigit;
+        card.flipBottomSpan.textContent = nextDigit;
+
+        // Restart animacji CSS
+        card.el.classList.remove('animating');
+        void card.el.offsetWidth;
+        card.el.classList.add('animating');
+
+        // Po zakończeniu animacji wyrównanie statycznych połówek
+        card.timer = setTimeout(() => {
+          card.staticBottomSpan.textContent = nextDigit;
+          card.flipTopSpan.textContent = nextDigit;
+          card.el.classList.remove('animating');
+        }, 580);
+      }
+
+      // Odczyt ustawień z localStorage
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...DEFAULT_SETTINGS };
+          return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+        } catch (err) {
+          return { ...DEFAULT_SETTINGS };
+        }
+      }
+
+      // Zapis ustawień do localStorage
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+        } catch (err) {
+          // Ignorowanie błędów w przypadku zablokowanego storage
+        }
+      }
+
+      // Pomocnicza funkcja obliczająca czy kolor jest jasny (dla ramki i linii podziału)
+      function isLightColor(hex) {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.substring(0, 2), 16) || 0;
+        const g = parseInt(clean.substring(2, 4), 16) || 0;
+        const b = parseInt(clean.substring(4, 6), 16) || 0;
+        return (r * 0.299 + g * 0.587 + b * 0.114) > 160;
+      }
+
+      // Zastosowanie ustawień do CSS i kontrolek
+      function applySettings() {
+        root.style.setProperty('--bg-color', settings.bgColor);
+        root.style.setProperty('--card-color', settings.cardColor);
+        root.style.setProperty('--digit-color', settings.digitColor);
+        root.style.setProperty('--colon-color', settings.colonColor);
+        root.style.setProperty('--clock-scale', (settings.scale / 100).toFixed(2));
+
+        // Dopasowanie linii podziału i obramowania do jasnego/ciemnego koloru kart
+        if (isLightColor(settings.cardColor)) {
+          root.style.setProperty('--card-border', 'rgba(0, 0, 0, 0.12)');
+          root.style.setProperty('--divider-color', 'rgba(0, 0, 0, 0.18)');
+        } else {
+          root.style.setProperty('--card-border', 'rgba(255, 255, 255, 0.06)');
+          root.style.setProperty('--divider-color', 'rgba(0, 0, 0, 0.85)');
+        }
+
+        // Sekundy
+        clockEl.classList.toggle('with-seconds', settings.showSeconds);
+        colon2.classList.toggle('hidden', !settings.showSeconds);
+        secondsGroup.classList.toggle('hidden', !settings.showSeconds);
+
+        // Data
+        dateDisplay.classList.toggle('visible', settings.showDate);
+
+        // AM/PM
+        ampmIndicator.classList.toggle('visible', !settings.format24);
+
+        // Reset migania dwukropka gdy opcja jest wyłączona
+        if (!settings.blinkColon) {
+          colon1.classList.remove('blink-off');
+          colon2.classList.remove('blink-off');
+        }
+
+        // Synchronizacja pól w panelu ustawień
+        bgColorPicker.value = settings.bgColor;
+        cardColorPicker.value = settings.cardColor;
+        digitColorPicker.value = settings.digitColor;
+        colonColorPicker.value = settings.colonColor;
+        showSecondsToggle.checked = settings.showSeconds;
+        showDateToggle.checked = settings.showDate;
+        format24Toggle.checked = settings.format24;
+        blinkColonToggle.checked = settings.blinkColon;
+        flipAnimToggle.checked = settings.flipAnimation;
+        scaleSlider.value = settings.scale;
+        scaleValueLabel.textContent = settings.scale + '%';
+
+        updateClock();
+      }
+
+      // Formatowanie daty po polsku
+      function formatPolishDate(date) {
+        const formatted = date.toLocaleDateString('pl-PL', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        });
+        return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+      }
+
+      // Aktualizacja czasu i daty
+      function updateClock() {
+        const now = new Date();
+        let hours = now.getHours();
+        const minutes = now.getMinutes();
+        const seconds = now.getSeconds();
+
+        if (!settings.format24) {
+          const period = hours >= 12 ? 'PM' : 'AM';
+          ampmIndicator.textContent = period;
+          hours = hours % 12;
+          if (hours === 0) hours = 12;
+        }
+
+        const hStr = String(hours).padStart(2, '0');
+        const mStr = String(minutes).padStart(2, '0');
+        const sStr = String(seconds).padStart(2, '0');
+
+        setCardDigit(cards.h1, hStr[0]);
+        setCardDigit(cards.h2, hStr[1]);
+        setCardDigit(cards.m1, mStr[0]);
+        setCardDigit(cards.m2, mStr[1]);
+        setCardDigit(cards.s1, sStr[0]);
+        setCardDigit(cards.s2, sStr[1]);
+
+        if (settings.blinkColon) {
+          const off = seconds % 2 === 1;
+          colon1.classList.toggle('blink-off', off);
+          colon2.classList.toggle('blink-off', off);
+        }
+
+        if (settings.showDate) {
+          dateDisplay.textContent = formatPolishDate(now);
+        }
+      }
+
+      // Otwieranie i zamykanie modalu
+      function openModal() {
+        modalBackdrop.classList.add('open');
+        modalBackdrop.setAttribute('aria-hidden', 'false');
+      }
+
+      function closeModal() {
+        modalBackdrop.classList.remove('open');
+        modalBackdrop.setAttribute('aria-hidden', 'true');
+      }
+
+      function toggleModal() {
+        if (modalBackdrop.classList.contains('open')) {
+          closeModal();
+        } else {
+          openModal();
+        }
+      }
+
+      // Nasłuchiwacze skrótów klawiszowych
+      document.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+
+        if (e.key === 'Escape') {
+          closeModal();
+          return;
+        }
+
+        const key = e.key.toLowerCase();
+        if (key === 's' || key === 'm' || e.code === 'Space') {
+          e.preventDefault();
+          toggleModal();
+        }
+      });
+
+      // Dwuklik w dowolnym miejscu na ekranie (poza panelem) otwiera ustawienia
+      document.addEventListener('dblclick', (e) => {
+        if (modalBackdrop.classList.contains('open')) return;
+        openModal();
+      });
+
+      // Przycisk w prawym górnym rogu
+      settingsHotspot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openModal();
+      });
+
+      // Zamykanie przez przycisk X lub kliknięcie poza panelem
+      closeModalBtn.addEventListener('click', closeModal);
+      modalBackdrop.addEventListener('click', (e) => {
+        if (e.target === modalBackdrop) {
+          closeModal();
+        }
+      });
+
+      // Gotowe motywy
+      document.querySelectorAll('.theme-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const themeName = btn.dataset.theme;
+          const theme = THEMES[themeName];
+          if (!theme) return;
+          settings = { ...settings, ...theme };
+          saveSettings();
+          applySettings();
+        });
+      });
+
+      // Własne kolory
+      bgColorPicker.addEventListener('input', (e) => {
+        settings.bgColor = e.target.value;
+        saveSettings();
+        applySettings();
+      });
+
+      cardColorPicker.addEventListener('input', (e) => {
+        settings.cardColor = e.target.value;
+        saveSettings();
+        applySettings();
+      });
+
+      digitColorPicker.addEventListener('input', (e) => {
+        settings.digitColor = e.target.value;
+        saveSettings();
+        applySettings();
+      });
+
+      colonColorPicker.addEventListener('input', (e) => {
+        settings.colonColor = e.target.value;
+        saveSettings();
+        applySettings();
+      });
+
+      // Przełączniki
+      showSecondsToggle.addEventListener('change', (e) => {
+        settings.showSeconds = e.target.checked;
+        saveSettings();
+        applySettings();
+      });
+
+      showDateToggle.addEventListener('change', (e) => {
+        settings.showDate = e.target.checked;
+        saveSettings();
+        applySettings();
+      });
+
+      format24Toggle.addEventListener('change', (e) => {
+        settings.format24 = e.target.checked;
+        saveSettings();
+        applySettings();
+      });
+
+      blinkColonToggle.addEventListener('change', (e) => {
+        settings.blinkColon = e.target.checked;
+        saveSettings();
+        applySettings();
+      });
+
+      flipAnimToggle.addEventListener('change', (e) => {
+        settings.flipAnimation = e.target.checked;
+        saveSettings();
+        applySettings();
+      });
+
+      // Rozmiar zegara
+      scaleSlider.addEventListener('input', (e) => {
+        settings.scale = parseInt(e.target.value, 10);
+        saveSettings();
+        applySettings();
+      });
+
+      // Tryb pełnoekranowy (Fullscreen API)
+      fullscreenBtn.addEventListener('click', () => {
+        try {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen();
+          } else {
+            document.exitFullscreen();
+          }
+        } catch (err) {
+          // Przeglądarka może blokować pełny ekran w iFrame
+        }
+      });
+
+      // Przywrócenie ustawień domyślnych
+      resetBtn.addEventListener('click', () => {
+        settings = { ...DEFAULT_SETTINGS };
+        saveSettings();
+        applySettings();
+      });
+
+      // Aktualizacja etykiety przycisku pełnego ekranu
+      document.addEventListener('fullscreenchange', () => {
+        fullscreenBtn.textContent = document.fullscreenElement ? 'Wyjdź z pełnego ekranu' : 'Pełny ekran';
+      });
+
+      // Start zegara po załadowaniu strony
+      applySettings();
+      setInterval(updateClock, 250);
+    })();
+  </script>
+</body>
+</html>
